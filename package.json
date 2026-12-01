@@ -1,0 +1,13 @@
+{
+  "name": "appb",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22.22.0" },
+  "workspaces": ["frontend", "backend"],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB \"npm run start -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w frontend",
+    "test": "npm run test -w backend"
+  },
+  "devDependencies": { "concurrently": "^9.2.1" }
+}
