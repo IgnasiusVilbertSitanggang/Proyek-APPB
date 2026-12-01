@@ -35,7 +35,7 @@ function Header({ user, panel, logout }: { user: Account | null | undefined; pan
         <NavLink to="/" end>Beranda</NavLink>
         <NavLink to="/laporan">Laporan Publik</NavLink>
         <NavLink to="/pengumuman">Pengumuman</NavLink>
-        {!panel && <NavLink to="/lapor" className="button primary">Lapor Bencana</NavLink>}
+        {!panel && !user && <NavLink to="/lapor" className="button primary">Lapor Bencana</NavLink>}
         {user ? panel ? <button className="button outline small" type="button" onClick={logout}><LogOut size={16}/> Keluar</button>
           : <Link className="button outline small" to="/panel">Dashboard</Link>
           : <NavLink className="button outline small" to="/masuk">Masuk</NavLink>}
@@ -102,10 +102,11 @@ function App() {
       <main id="konten">
         {error && <Notice>{error}</Notice>}
         <Routes>
-          <Route index element={<Home/>}/>
+          <Route index element={<Home staff={Boolean(user)}/>}/>
           <Route path="/lapor" element={<Lapor/>}/>
-          <Route path="/laporan" element={<PublicReports/>}/>
-          <Route path="/laporan/saya" element={<PublicReports own/>}/>
+          <Route path="/laporan" element={<PublicReports staff={Boolean(user)}/>}/>
+          <Route path="/laporan/saya" element={user === undefined ? <p className="muted" role="status">Memuat sesi…</p>
+            : user ? <Navigate to="/laporan" replace/> : <PublicReports own/>}/>
           <Route path="/laporan/:id" element={<Detail user={user || null}/>}/>
           <Route path="/pengumuman" element={<Announcements/>}/>
           <Route path="/masuk" element={<Login session={user || null} reload={async () => { const current = await reload(); setError(''); return current }}/>}/>

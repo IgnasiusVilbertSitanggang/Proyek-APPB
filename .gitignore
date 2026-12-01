@@ -1,1 +1,14 @@
-
+node_modules/
+.gradle/
+build/
+dist/
+uploads/
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
+Thumbs.db
