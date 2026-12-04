@@ -1,0 +1,9 @@
+{
+  "name": "appb-backend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "./gradlew bootRun --quiet",
+    "test": "./gradlew test --quiet"
+  }
+}
