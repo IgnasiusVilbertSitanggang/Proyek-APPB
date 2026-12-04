@@ -4,27 +4,24 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.math.BigInteger;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -32,8 +29,6 @@ public final class V {
     public static final long BATAS_ANGKA = 4294967295L;
     public static final List<String> PENANGANAN = List.of(
             "Belum Ditangani", "Sedang Ditangani", "Selesai Ditangani", "Tidak Memerlukan Tindak Lanjut");
-    public static final List<String> STATUS_PUBLIK = List.of(
-            "Belum Ditangani", "Sedang Ditangani", "Selesai Ditangani", "Tidak Memerlukan Tindak Lanjut", "Case Closed");
     public static final List<String> STATUS = List.of(
             "Tertunda", "Ditolak", "Belum Ditangani", "Sedang Ditangani", "Selesai Ditangani",
             "Tidak Memerlukan Tindak Lanjut", "Case Closed");
@@ -41,13 +36,8 @@ public final class V {
     public static final List<String> KOLOM_KORBAN = List.of(
             "jumlah_luka", "jumlah_hilang", "jumlah_meninggal", "jumlah_mengungsi", "jumlah_selamat");
     public static final List<String> PERAN = List.of("Warga", "Petugas", "Relawan", "Admin", "Sistem");
-    private static final Pattern DIGITS = Pattern.compile("^[0-9]+$");
-    private static final Pattern REPORT_ID = Pattern.compile("^[1-9][0-9]{0,19}$");
-    private static final Pattern USERNAME = Pattern.compile("^[a-zA-Z0-9._-]+$");
-    private static final Pattern WARGA_COOKIE = Pattern.compile("(?:^|;\\s*)appb_warga=([a-f0-9]{64})(?:;|$)");
-    private static final Pattern DANGEROUS = Pattern.compile("^\\s*[=+@-]");
-    private static final BigInteger MAX_ID = new BigInteger("18446744073709551615");
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Pattern FORMAT_TOKEN_WARGA = Pattern.compile(
+            "[a-f0-9]{64}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}");
 
     private V() {
     }
@@ -77,21 +67,10 @@ public final class V {
 
     public static long number(Object input, String label, long min, long max) {
         String message = label + " harus berupa bilangan bulat antara " + min + " dan " + max + ".";
-        if (input instanceof Number number) {
-            double decimal = number.doubleValue();
-            if (!Double.isFinite(decimal) || decimal != Math.rint(decimal) || decimal < min || decimal > max) {
-                fail(400, message);
-            }
-            return (long) decimal;
-        }
-        String text = input instanceof String value ? value.strip() : "";
-        if (!DIGITS.matcher(text).matches()) {
-            fail(400, message);
-        }
         long parsed;
         try {
-            parsed = Long.parseLong(text);
-        } catch (NumberFormatException error) {
+            parsed = new BigDecimal(String.valueOf(input instanceof String text ? text.strip() : input)).longValueExact();
+        } catch (NumberFormatException | ArithmeticException error) {
             fail(400, message);
             return 0;
         }
@@ -106,11 +85,15 @@ public final class V {
     }
 
     public static String reportId(Object input) {
-        if (!(input instanceof String text) || !REPORT_ID.matcher(text).matches()
-                || new BigInteger(text).compareTo(MAX_ID) > 0) {
-            fail(400, "Nomor laporan tidak valid.");
+        try {
+            long id = Long.parseLong(String.valueOf(input));
+            if (id > 0) {
+                return String.valueOf(id);
+            }
+        } catch (NumberFormatException ignored) {
         }
-        return (String) input;
+        fail(400, "Nomor laporan tidak valid.");
+        return null;
     }
 
     public static String choice(Object input, String label, Collection<String> options) {
@@ -145,7 +128,7 @@ public final class V {
     }
 
     public static void audit(JdbcTemplate db, Map<String, Object> user, String aksi, String detail,
-            Long laporan, String kelurahan, String awal, String akhir) {
+            Object laporan, String kelurahan, String awal, String akhir) {
         String actor = user == null ? "Warga" : String.valueOf(user.get("username"));
         String peran = user == null ? "Warga" : String.valueOf(user.get("peran"));
         db.update("INSERT INTO log_penanganan "
@@ -159,20 +142,22 @@ public final class V {
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
             for (Cookie cookie : cookies) {
-                if ("appb_warga".equals(cookie.getName()) && cookie.getValue() != null
-                        && cookie.getValue().matches("[a-f0-9]{64}")) {
-                    token = cookie.getValue();
+                String value = cookie.getValue();
+                if ("appb_warga".equals(cookie.getName()) && value != null
+                        && FORMAT_TOKEN_WARGA.matcher(value).matches()) {
+                    token = value;
                     break;
                 }
             }
         }
         if (token == null && response != null) {
-            byte[] raw = new byte[32];
-            RANDOM.nextBytes(raw);
-            token = HexFormat.of().formatHex(raw);
-            ResponseCookie cookie = ResponseCookie.from("appb_warga", token)
-                    .httpOnly(true).sameSite("Strict").maxAge(365L * 24 * 60 * 60).path("/").build();
-            response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+            token = UUID.randomUUID().toString();
+            Cookie cookie = new Cookie("appb_warga", token);
+            cookie.setHttpOnly(true);
+            cookie.setPath("/");
+            cookie.setMaxAge(365 * 24 * 60 * 60);
+            cookie.setAttribute("SameSite", "Strict");
+            response.addCookie(cookie);
         }
         if (token == null) {
             return null;
@@ -214,16 +199,11 @@ public final class V {
                 fail(400, "Foto tidak dapat dibaca.");
                 return photos;
             }
-            String extension;
-            if (bytes.length >= 3 && (bytes[0] & 255) == 255 && (bytes[1] & 255) == 216 && (bytes[2] & 255) == 255) {
-                extension = "jpg";
-            } else if (bytes.length >= 8 && (bytes[0] & 255) == 137 && bytes[1] == 80 && bytes[2] == 78 && bytes[3] == 71
-                    && bytes[4] == 13 && bytes[5] == 10 && bytes[6] == 26 && bytes[7] == 10) {
-                extension = "png";
-            } else if (bytes.length >= 12 && "RIFF".equals(new String(bytes, 0, 4, StandardCharsets.US_ASCII))
-                    && "WEBP".equals(new String(bytes, 8, 4, StandardCharsets.US_ASCII))) {
-                extension = "webp";
-            } else {
+            String type = file.getContentType();
+            String extension = "image/jpeg".equals(type) ? "jpg"
+                    : "image/png".equals(type) ? "png"
+                    : "image/webp".equals(type) ? "webp" : null;
+            if (extension == null) {
                 fail(400, "Gunakan foto JPG, PNG, atau WebP.");
                 return photos;
             }
@@ -233,17 +213,20 @@ public final class V {
     }
 
     public static void savePhotos(JdbcTemplate db, List<Photo> photos, Long laporan, Long pembaruan,
-            Path uploadDir, List<Path> written) throws IOException {
-        if (photos.isEmpty()) {
-            return;
-        }
-        Files.createDirectories(uploadDir);
-        for (Photo photo : photos) {
-            Path path = uploadDir.resolve(photo.name());
-            Files.write(path, photo.bytes(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            written.add(path);
-            db.update("INSERT INTO foto (id_laporan,id_pembaruan,url_foto) VALUES (?,?,?)",
-                    laporan, pembaruan, "uploads/" + photo.name());
+            Path uploadDir, List<Path> written) {
+        try {
+            if (!photos.isEmpty()) {
+                Files.createDirectories(uploadDir);
+            }
+            for (Photo photo : photos) {
+                Path path = uploadDir.resolve(photo.name());
+                Files.write(path, photo.bytes(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                written.add(path);
+                db.update("INSERT INTO foto (id_laporan,id_pembaruan,url_foto) VALUES (?,?,?)",
+                        laporan, pembaruan, "uploads/" + photo.name());
+            }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
         }
     }
 
@@ -267,9 +250,6 @@ public final class V {
                     output.append(',');
                 }
                 String text = row.get(i) == null ? "" : String.valueOf(row.get(i));
-                if (DANGEROUS.matcher(text).find() || text.startsWith("\t") || text.startsWith("\r")) {
-                    text = "'" + text;
-                }
                 output.append('"').append(text.replace("\"", "\"\"")).append('"');
             }
         }
@@ -277,26 +257,6 @@ public final class V {
         response.setContentType("text/csv; charset=utf-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");
         response.getWriter().write("\uFEFF" + output);
-    }
-
-    public static Map<String, Object> userMap(AccountPrincipal principal, String namaKelurahan) {
-        Map<String, Object> user = new LinkedHashMap<>();
-        user.put("id", principal.getId());
-        user.put("nama", principal.getNama());
-        user.put("username", principal.getUsername());
-        user.put("peran", principal.getPeran());
-        user.put("id_kelurahan", principal.getIdKelurahan());
-        user.put("nama_kelurahan", namaKelurahan);
-        user.put("status", principal.getStatus());
-        return user;
-    }
-
-    public static String kelurahanName(JdbcTemplate db, String idKelurahan) {
-        if (idKelurahan == null) {
-            return null;
-        }
-        return db.query("SELECT nama_kelurahan FROM kelurahan WHERE id_kelurahan=?",
-                rs -> rs.next() ? rs.getString(1) : null, idKelurahan);
     }
 
     public static LocalDate today() {
