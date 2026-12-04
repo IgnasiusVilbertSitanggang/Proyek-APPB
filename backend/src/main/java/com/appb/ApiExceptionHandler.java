@@ -14,7 +14,6 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.multipart.MultipartException;
 
@@ -25,11 +24,6 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> api(ApiException error) {
         return body(error.getStatus(), error.getMessage());
-    }
-
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<Map<String, Object>> upload(MaxUploadSizeExceededException error) {
-        return body(400, "Jumlah atau ukuran berkas melebihi batas.");
     }
 
     @ExceptionHandler(MultipartException.class)
@@ -45,22 +39,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> integrity(DataIntegrityViolationException error) {
         Throwable root = error;
-        while (root.getCause() != null && root.getCause() != root) {
-            root = root.getCause();
-        }
         int code = root instanceof SQLException sqlError ? sqlError.getErrorCode() : 0;
-        String message = root.getMessage() == null ? "" : root.getMessage();
-        if (code == 1452 || message.contains("FOREIGN KEY constraint fails") || message.contains("foreign key constraint fails")) {
+        if (code == 1452) {
             return body(400, "Data rujukan tidak ditemukan atau wilayahnya berbeda.");
         }
         if (code == 1451) {
             return body(409, "Data masih dipakai oleh tabel lain.");
-        }
-        if (code == 3819 || message.contains("Check constraint")) {
-            return body(400, "Data tidak memenuhi aturan basis data.");
-        }
-        if (code == 1062) {
-            return body(409, "Data yang sama sudah tersedia.");
         }
         return body(400, "Data tidak memenuhi aturan basis data.");
     }
@@ -72,9 +56,6 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(NoHandlerFoundException.class)
     public ResponseEntity<Map<String, Object>> notFound(NoHandlerFoundException error, HttpServletRequest request) {
-        if (request.getRequestURI().startsWith("/api/")) {
-            return body(404, "Alamat API tidak ditemukan.");
-        }
         return body(404, "Halaman tidak ditemukan.");
     }
 

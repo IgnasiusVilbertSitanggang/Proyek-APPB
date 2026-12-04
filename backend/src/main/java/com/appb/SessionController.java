@@ -3,13 +3,10 @@ package com.appb;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -63,16 +60,14 @@ public class SessionController {
             V.fail(401, "Username atau kata sandi salah, atau akun tidak aktif.");
             return Map.of();
         }
-        HttpSession session = request.getSession(true);
+        AccountPrincipal principal = (AccountPrincipal) result.getPrincipal();
+        request.getSession(true);
         request.changeSessionId();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(result);
         SecurityContextHolder.setContext(context);
         repository.saveContext(context, request, response);
-        session.setAttribute("appb.account", ((AccountPrincipal) result.getPrincipal()).getId());
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("peran", ((AccountPrincipal) result.getPrincipal()).getPeran());
-        return answer;
+        return Map.of("peran", principal.getPeran());
     }
 
     @PostMapping("/keluar")
@@ -82,9 +77,6 @@ public class SessionController {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
-        ResponseCookie cookie = ResponseCookie.from("appb_sesi", "")
-                .httpOnly(true).sameSite("Strict").path("/").maxAge(0).build();
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         return Map.of("pesan", "Berhasil keluar.");
     }
 

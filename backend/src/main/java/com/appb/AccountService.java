@@ -2,8 +2,8 @@ package com.appb;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -25,11 +25,11 @@ public class AccountService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        List<Map<String, Object>> found = db.rows("SELECT * FROM (" + ACCOUNTS + ") a WHERE username=?", username);
-        if (found.size() != 1 || !"Aktif".equals(String.valueOf(found.get(0).get("status")))) {
+        Map<String, Object> found = db.one("SELECT * FROM (" + ACCOUNTS + ") a WHERE username=?", username);
+        if (found == null || !"Aktif".equals(String.valueOf(found.get("status")))) {
             throw new UsernameNotFoundException("Akun tidak ditemukan.");
         }
-        return principal(found.get(0));
+        return principal(found);
     }
 
     public Map<String, Object> activeUser(long id, String peran) {
@@ -46,10 +46,10 @@ public class AccountService implements UserDetailsService {
         }
         return result;
     }
-
+    
+    @SuppressWarnings("unchecked")
     public Map<String, Object> current(HttpServletRequest request) {
-        Object user = request.getAttribute(USER_ATTRIBUTE);
-        return user instanceof Map<?, ?> ? cast(user) : null;
+        return request.getAttribute(USER_ATTRIBUTE) instanceof Map<?, ?> user ? (Map<String, Object>) user : null;
     }
 
     public void setCurrent(HttpServletRequest request, Map<String, Object> user) {
@@ -59,19 +59,9 @@ public class AccountService implements UserDetailsService {
     private AccountPrincipal principal(Map<String, Object> row) {
         Object id = row.get("id");
         long numericId = id instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(id));
-        Object kelurahan = row.get("id_kelurahan");
         return new AccountPrincipal(numericId,
-                text(row.get("nama")), text(row.get("username")), text(row.get("password")),
-                text(row.get("peran")), kelurahan == null ? null : String.valueOf(kelurahan),
-                text(row.get("status")));
-    }
-
-    private String text(Object value) {
-        return value == null ? null : String.valueOf(value);
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> cast(Object value) {
-        return (Map<String, Object>) value;
+                Objects.toString(row.get("nama"), null), Objects.toString(row.get("username"), null),
+                Objects.toString(row.get("password"), null), Objects.toString(row.get("peran"), null),
+                Objects.toString(row.get("id_kelurahan"), null), Objects.toString(row.get("status"), null));
     }
 }
