@@ -64,7 +64,7 @@ public class ManagementController {
             V.audit(db.jdbc(), user, "Tambah Akun", table + " " + data.get("username"),
                     null, null, null, null);
             return null;
-        }, ":akun");
+        });
         return ResponseEntity.status(201).body(Map.of("pesan", "Akun dibuat."));
     }
 
@@ -88,7 +88,7 @@ public class ManagementController {
                     : "Aktif".equals(data.get("status")) ? "Aktifkan Akun" : "Nonaktifkan Akun";
             V.audit(db.jdbc(), user, action, table + " " + data.get("username"), null, null, null, null);
             return null;
-        }, ":akun");
+        });
         return Map.of("pesan", "Akun diperbarui.");
     }
 
@@ -193,15 +193,12 @@ public class ManagementController {
         String kelurahan = "Petugas".equals(user.get("peran"))
                 ? String.valueOf(user.get("id_kelurahan"))
                 : V.value(input.get("id_kelurahan"), "Kelurahan tujuan", 1, 13);
-        String report = null;
-        if (truthy(input.get("id_laporan"))) {
-            report = V.reportId(input.get("id_laporan"));
-        }
-        final String reportId = report;
+        Object rawReport = input.get("id_laporan");
+        final String reportId = rawReport == null || "".equals(rawReport) ? null : V.reportId(rawReport);
         final String targetKelurahan = kelurahan;
         final String source = V.value(input.get("sumber"), "Sumber bantuan", 1, 150);
         final String kind = V.value(input.get("jenis_bantuan"), "Jenis bantuan", 1, 150);
-        final long amount = V.number(whole(input.get("jumlah")), "Jumlah bantuan", 1, V.BATAS_ANGKA);
+        final long amount = V.number(input.get("jumlah"), "Jumlah bantuan", 1, V.BATAS_ANGKA);
         db.tx(() -> {
             if (reportId != null) {
                 List<Map<String, Object>> found = db.rows("SELECT id_kelurahan FROM laporan_bencana"
@@ -352,32 +349,5 @@ public class ManagementController {
             description.isEmpty() ? null : description,
             V.choice(status, "Status kategori", CATEGORY_STATUS)
         };
-    }
-
-    private boolean truthy(Object input) {
-        if (input == null) {
-            return false;
-        }
-        if (input instanceof Boolean value) {
-            return value;
-        }
-        if (input instanceof Number value) {
-            return value.doubleValue() != 0;
-        }
-        if (input instanceof String value) {
-            return !value.isEmpty();
-        }
-        return true;
-    }
-
-    private Object whole(Object input) {
-        if (input instanceof Number number && !(input instanceof Byte) && !(input instanceof Short)
-                && !(input instanceof Integer) && !(input instanceof Long)) {
-            double value = number.doubleValue();
-            if (Double.isFinite(value) && value == Math.rint(value) && value >= 0 && value <= Long.MAX_VALUE) {
-                return Long.toString(number.longValue());
-            }
-        }
-        return input;
     }
 }
