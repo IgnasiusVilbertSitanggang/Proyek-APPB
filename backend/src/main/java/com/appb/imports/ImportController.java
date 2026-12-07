@@ -12,11 +12,9 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,17 +22,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -97,7 +95,6 @@ public class ImportController {
             return handleRows(db.jdbc(), kind, rows, user, false);
         }
         String filename = V.value(berkas.getOriginalFilename(), "Nama berkas", 1, 255);
-        String lock = "petugas".equals(kind) || "relawan".equals(kind) ? ":akun" : ":impor:" + kind;
         return db.tx(() -> {
             Map<String, Object> summary = handleRows(db.jdbc(), kind, rows, user, true);
             String label = KIND_NAMES.get(kind);
@@ -109,7 +106,7 @@ public class ImportController {
                             + " gagal.",
                     null, null, null, null);
             return summary;
-        }, lock);
+        });
     }
 
     private String kind(String input) {
@@ -173,14 +170,7 @@ public class ImportController {
         } catch (ApiException error) {
             throw error;
         } catch (Exception error) {
-            Throwable root = error;
-            while (root.getCause() != null && root.getCause() != root) {
-                root = root.getCause();
-            }
-            String detail = root.getMessage() == null ? error.getMessage() : root.getMessage();
-            if (detail == null) {
-                detail = "";
-            }
+            String detail = Objects.toString(NestedExceptionUtils.getMostSpecificCause(error).getMessage(), "");
             if (detail.length() > 140) {
                 detail = detail.substring(0, 140);
             }
@@ -377,20 +367,7 @@ public class ImportController {
     }
 
     private boolean known(RuntimeException error) {
-        if (error instanceof ApiException || error instanceof DuplicateKeyException) {
-            return true;
-        }
-        if (error instanceof DataAccessException) {
-            Throwable root = error;
-            while (root.getCause() != null && root.getCause() != root) {
-                root = root.getCause();
-            }
-            if (root instanceof SQLException database) {
-                int code = database.getErrorCode();
-                return code == 1062 || code == 1452 || code == 3819;
-            }
-        }
-        return false;
+        return error instanceof ApiException || error instanceof DataIntegrityViolationException;
     }
 
     private List<RegionAddition> regionRow(JdbcTemplate jdbc, Map<String, Object> body,
@@ -406,41 +383,22 @@ public class ImportController {
             String parentColumn = levelIndex > 0 ? "id_" + LEVELS.get(levelIndex - 1) : null;
             String key = path.isEmpty() ? name.toLowerCase(Locale.ROOT)
                     : path + "|" + name.toLowerCase(Locale.ROOT);
-            Map<String, Object> row = null;
-            Object cached = seen.get(key);
-            if (cached instanceof Map<?, ?> map) {
-                row = new LinkedHashMap<>();
-                for (Map.Entry<?, ?> entry : map.entrySet()) {
-                    row.put(String.valueOf(entry.getKey()), entry.getValue());
-                }
-            }
-            if (row == null) {
-                List<Map<String, Object>> found;
-                if (parent != null) {
-                    found = jdbc.queryForList("SELECT " + idColumn + " AS id FROM " + level
-                                    + " WHERE " + parentColumn + "=? AND TRIM(" + nameColumn
-                                    + ")=? ORDER BY " + idColumn + " LIMIT 1",
-                            parent, name);
-                } else {
-                    found = jdbc.queryForList("SELECT " + idColumn + " AS id FROM " + level
-                                    + " WHERE TRIM(" + nameColumn + ")=? ORDER BY " + idColumn
-                                    + " LIMIT 1",
-                            name);
-                }
+            String id = (String) seen.get(key);
+            if (id == null) {
+                List<Map<String, Object>> found = parent != null
+                        ? jdbc.queryForList("SELECT " + idColumn + " AS id FROM " + level + " WHERE " + parentColumn
+                                + "=? AND TRIM(" + nameColumn + ")=? ORDER BY " + idColumn + " LIMIT 1", parent, name)
+                        : jdbc.queryForList("SELECT " + idColumn + " AS id FROM " + level + " WHERE TRIM("
+                                + nameColumn + ")=? ORDER BY " + idColumn + " LIMIT 1", name);
                 if (!found.isEmpty()) {
-                    row = found.get(0);
+                    id = String.valueOf(found.get(0).get("id"));
+                } else {
+                    id = nextRegionId(jdbc, level, levelIndex, parent);
+                    additions.add(new RegionAddition(id, name, level, idColumn, nameColumn, parentColumn, parent));
                 }
             }
-            if (row == null) {
-                String id = nextRegionId(jdbc, level, levelIndex, parent);
-                Map<String, Object> generated = new LinkedHashMap<>();
-                generated.put("id", id);
-                generated.put("nama", name);
-                row = generated;
-                additions.add(new RegionAddition(id, name, level, idColumn, nameColumn, parentColumn, parent));
-            }
-            seen.put(key, row);
-            parent = String.valueOf(row.get("id"));
+            seen.put(key, id);
+            parent = id;
             path = key;
         }
         return additions;
@@ -462,11 +420,7 @@ public class ImportController {
     }
 
     private String pad(long value, int width) {
-        String result = Long.toString(value);
-        while (result.length() < width) {
-            result = "0" + result;
-        }
-        return result;
+        return String.format("%0" + width + "d", value);
     }
 
     private void saveRegion(JdbcTemplate jdbc, RegionAddition addition) {
