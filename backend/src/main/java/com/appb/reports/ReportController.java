@@ -6,19 +6,19 @@ import com.appb.V;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -140,9 +140,7 @@ public class ReportController {
         long page = V.number(rawPage == null ? "1" : rawPage, "Halaman", 1, 1000000);
         String from = "FROM laporan_bencana l" + GEOGRAPHIC
                 + " JOIN bencana b USING (id_bencana) WHERE " + String.join(" AND ", filters);
-        Map<String, Object> counted = db.one("SELECT COUNT(*) AS total " + from, parameters.toArray());
-        int total = counted == null || counted.get("total") == null ? 0
-                : Math.toIntExact(((Number) counted.get("total")).longValue());
+        int total = Math.toIntExact(db.scalar("SELECT COUNT(*) " + from, parameters.toArray()));
         String direction = "wilayah".equals(mode) && "Tertunda".equals(query.get("status")) ? "ASC" : "DESC";
         List<Object> listParameters = new ArrayList<>(parameters);
         listParameters.add((page - 1) * 20L);
@@ -161,7 +159,7 @@ public class ReportController {
             @RequestParam Map<String, String> form,
             @RequestParam(value = "foto", required = false) MultipartFile[] foto,
             HttpServletRequest request, HttpServletResponse response) {
-        return createReport(input(form, null), foto, request, response);
+        return createReport(new LinkedHashMap<>(form), foto, request, response);
     }
 
     @PostMapping(value = "/laporan", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -190,7 +188,7 @@ public class ReportController {
         List<Path> written = new ArrayList<>();
         byte[] hash = V.browserHash(request, response);
         try {
-            String id = transaction(() -> {
+            String id = db.tx(() -> {
                 Map<String, Object> active = db.one(
                         "SELECT id_bencana FROM bencana WHERE id_bencana=? AND status='Aktif' FOR SHARE",
                         kategori);
@@ -296,7 +294,7 @@ public class ReportController {
             @RequestParam Map<String, String> form,
             @RequestParam(value = "foto", required = false) MultipartFile[] foto,
             HttpServletRequest request) {
-        return createFollowUp(id, input(form, null), foto, request);
+        return createFollowUp(id, new LinkedHashMap<>(form), foto, request);
     }
 
     @PostMapping(value = "/laporan/{id}/susulan", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -317,7 +315,7 @@ public class ReportController {
         }
         List<Path> written = new ArrayList<>();
         try {
-            transaction(() -> {
+            db.tx(() -> {
                 Map<String, Object> report = lockedReport(reportId);
                 Map<String, Object> user = accounts.current(request);
                 boolean byStaff = canWork(user, report) && V.PENANGANAN.contains(text(report.get("status")));
@@ -363,7 +361,7 @@ public class ReportController {
         boolean setujui = "setujui".equals(action);
         String status = setujui ? "Belum Ditangani" : "Ditolak";
         String alasan = setujui ? null : V.value(input.get("alasan"), "Alasan penolakan", 10, 1000);
-        transaction(() -> {
+        db.tx(() -> {
             for (String id : ids) {
                 Map<String, Object> report = lockedReport(id);
                 V.scope(user, text(report.get("id_kelurahan")));
@@ -392,7 +390,7 @@ public class ReportController {
         Map<String, Object> input = body == null ? Map.of() : body;
         String action = V.choice(input.get("aksi"), "Tindakan",
                 List.of("status", "catatan", "korban", "tutup", "koreksi"));
-        transaction(() -> {
+        db.tx(() -> {
             Map<String, Object> report = lockedReport(reportId);
             V.scope(user, text(report.get("id_kelurahan")));
             String awal = text(report.get("status"));
@@ -522,7 +520,7 @@ public class ReportController {
         String label = V.choice(input.get("label"), "Label", V.LABEL);
         String judul = V.value(input.get("judul"), "Judul", 8, 180);
         String isi = V.value(input.get("deskripsi"), "Isi pengumuman", 20, 10000);
-        transaction(() -> {
+        db.tx(() -> {
             if (id != null) {
                 Map<String, Object> report = lockedReport(id);
                 V.scope(user, text(report.get("id_kelurahan")));
@@ -607,12 +605,7 @@ public class ReportController {
 
     private void audit(Map<String, Object> user, String aksi, String detail, Object laporan,
             String kelurahan, String awal, String akhir) {
-        String actor = user == null || !truthy(user.get("username")) ? "Warga" : text(user.get("username"));
-        String peran = user == null || !truthy(user.get("peran")) ? "Warga" : text(user.get("peran"));
-        db.jdbc().update("INSERT INTO log_penanganan "
-                        + "(id_laporan,id_kelurahan,aktor,peran_aktor,aksi,detail,status_awal,status_akhir)"
-                        + " VALUES (?,?,?,?,?,?,?,?)",
-                laporan, kelurahan, actor, peran, aksi, detail, awal, akhir);
+        V.audit(db.jdbc(), user, aksi, detail, laporan, kelurahan, awal, akhir);
     }
 
     private static long[] counts(Map<String, Object> input) {
@@ -653,33 +646,9 @@ public class ReportController {
         db.jdbc().update(sql.toString(), parameters.toArray());
     }
 
-    private <T> T transaction(Work<T> work) {
-        return db.tx(() -> {
-            try {
-                return work.run();
-            } catch (IOException error) {
-                throw new UncheckedIOException(error);
-            }
-        });
-    }
-
     private static boolean activeDuplicate(Throwable error) {
-        Throwable current = error;
-        while (current != null) {
-            String message = current.getMessage();
-            if (message != null && message.contains("uq_laporan_aktif")) {
-                if (!(current instanceof SQLException)) {
-                    return true;
-                }
-                SQLException sqlError = (SQLException) current;
-                if (sqlError.getErrorCode() == 1062) {
-                    return true;
-                }
-            }
-            Throwable cause = current.getCause();
-            current = cause == current ? null : cause;
-        }
-        return false;
+        return Objects.toString(NestedExceptionUtils.getMostSpecificCause(error).getMessage(), "")
+                .contains("uq_laporan_aktif");
     }
 
     private static String usableName(Object url) {
@@ -717,17 +686,6 @@ public class ReportController {
         return true;
     }
 
-    private static Map<String, Object> input(Map<String, String> form, Map<String, Object> json) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        if (form != null) {
-            result.putAll(form);
-        }
-        if (json != null) {
-            result.putAll(json);
-        }
-        return result;
-    }
-
     private static String text(Object value) {
         return value == null ? "" : String.valueOf(value);
     }
@@ -752,10 +710,6 @@ public class ReportController {
         } catch (NumberFormatException error) {
             return Double.NaN;
         }
-    }
-
-    private interface Work<T> {
-        T run() throws IOException;
     }
 
     private record Region(String id, String name, String parent) {

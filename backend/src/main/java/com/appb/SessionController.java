@@ -1,16 +1,10 @@
 package com.appb;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseCookie;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,23 +25,18 @@ public class SessionController {
     private final HttpSessionSecurityContextRepository repository;
     private final AccountService accounts;
     private final Db db;
-    private final ObjectMapper mapper;
 
     public SessionController(AuthenticationManager authentication,
-            HttpSessionSecurityContextRepository repository, AccountService accounts, Db db,
-            ObjectMapper mapper) {
+            HttpSessionSecurityContextRepository repository, AccountService accounts, Db db) {
         this.authentication = authentication;
         this.repository = repository;
         this.accounts = accounts;
         this.db = db;
-        this.mapper = mapper;
     }
 
     @GetMapping("/sesi")
-    public ResponseEntity<String> session(HttpServletRequest request) throws JsonProcessingException {
-        Map<String, Object> user = accounts.current(request);
-        String body = user == null ? "null" : mapper.writeValueAsString(user);
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body);
+    public Map<String, Object> session(HttpServletRequest request) {
+        return accounts.current(request);
     }
 
     @PostMapping("/masuk")
@@ -63,16 +52,14 @@ public class SessionController {
             V.fail(401, "Username atau kata sandi salah, atau akun tidak aktif.");
             return Map.of();
         }
-        HttpSession session = request.getSession(true);
+        request.getSession(true);
         request.changeSessionId();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(result);
         SecurityContextHolder.setContext(context);
         repository.saveContext(context, request, response);
-        session.setAttribute("appb.account", ((AccountPrincipal) result.getPrincipal()).getId());
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("peran", ((AccountPrincipal) result.getPrincipal()).getPeran());
-        return answer;
+        AccountPrincipal principal = (AccountPrincipal) result.getPrincipal();
+        return Map.of("peran", principal.getPeran());
     }
 
     @PostMapping("/keluar")
@@ -82,9 +69,11 @@ public class SessionController {
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
-        ResponseCookie cookie = ResponseCookie.from("appb_sesi", "")
-                .httpOnly(true).sameSite("Strict").path("/").maxAge(0).build();
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        Cookie cookie = new Cookie("appb_sesi", "");
+        cookie.setHttpOnly(true);
+        cookie.setPath("/");
+        cookie.setMaxAge(0);
+        response.addCookie(cookie);
         return Map.of("pesan", "Berhasil keluar.");
     }
 
