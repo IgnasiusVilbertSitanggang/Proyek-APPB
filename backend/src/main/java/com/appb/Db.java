@@ -35,6 +35,11 @@ public class Db {
         return found.isEmpty() ? null : found.get(0);
     }
 
+    public long scalar(String sql, Object... parameters) {
+        Long value = jdbc.queryForObject(sql, Long.class, parameters);
+        return value == null ? 0L : value;
+    }
+
     public long insert(String sql, Object... parameters) {
         KeyHolder key = new GeneratedKeyHolder();
         jdbc.update(connection -> {

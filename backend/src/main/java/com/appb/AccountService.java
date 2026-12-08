@@ -46,10 +46,10 @@ public class AccountService implements UserDetailsService {
         }
         return result;
     }
-    
+
     @SuppressWarnings("unchecked")
     public Map<String, Object> current(HttpServletRequest request) {
-        return request.getAttribute(USER_ATTRIBUTE) instanceof Map<?, ?> user ? (Map<String, Object>) user : null;
+        return (Map<String, Object>) request.getAttribute(USER_ATTRIBUTE);
     }
 
     public void setCurrent(HttpServletRequest request, Map<String, Object> user) {
@@ -59,9 +59,10 @@ public class AccountService implements UserDetailsService {
     private AccountPrincipal principal(Map<String, Object> row) {
         Object id = row.get("id");
         long numericId = id instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(id));
+        Object kelurahan = row.get("id_kelurahan");
         return new AccountPrincipal(numericId,
-                Objects.toString(row.get("nama"), null), Objects.toString(row.get("username"), null),
-                Objects.toString(row.get("password"), null), Objects.toString(row.get("peran"), null),
-                Objects.toString(row.get("id_kelurahan"), null), Objects.toString(row.get("status"), null));
+                Objects.toString(row.get("nama"), null), Objects.toString(row.get("username"), null), Objects.toString(row.get("password"), null),
+                Objects.toString(row.get("peran"), null), Objects.toString(kelurahan, null),
+                Objects.toString(row.get("status"), null));
     }
 }

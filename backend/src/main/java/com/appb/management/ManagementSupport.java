@@ -10,10 +10,7 @@ import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 public final class ManagementSupport {
-    private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     private static final Pattern USERNAME = Pattern.compile("[a-zA-Z0-9._-]+");
-    private static final List<String> ACCOUNT_KEYS =
-            List.of("nama", "username", "kontak", "instansi", "id_kelurahan", "status", "password");
     private static final List<String> ACCOUNT_STATUS = List.of("Aktif", "Nonaktif");
 
     private ManagementSupport() {
@@ -50,7 +47,7 @@ public final class ManagementSupport {
                 data.get("username"), data.get("username"), data.get("username"));
         for (Map<String, Object> account : accounts) {
             if (!table.equals(String.valueOf(account.get("jenis"))) || id == null
-                    || !sameId(account.get("id"), id)) {
+                    || !String.valueOf(account.get("id")).equals(String.valueOf(id))) {
                 V.fail(409, "Username sudah dipakai.");
             }
         }
@@ -80,9 +77,6 @@ public final class ManagementSupport {
     public static Object[] historyData(Map<String, Object> body) {
         Map<String, Object> input = body == null ? Map.of() : body;
         String date = V.value(input.get("tanggal_kejadian"), "Tanggal kejadian", 10, 10);
-        if (!DATE.matcher(date).matches() || date.compareTo("1000") < 0) {
-            V.fail(400, "Tanggal kejadian tidak valid.");
-        }
         LocalDate parsed;
         try {
             parsed = LocalDate.parse(date);
@@ -90,12 +84,15 @@ public final class ManagementSupport {
             V.fail(400, "Tanggal kejadian tidak valid.");
             return new Object[0];
         }
+        if (parsed.getYear() < 1000) {
+            V.fail(400, "Tanggal kejadian tidak valid.");
+        }
         if (parsed.isAfter(V.today())) {
             V.fail(400, "Tanggal tidak boleh di masa depan.");
         }
         return new Object[] {
             V.value(input.get("id_kelurahan"), "Kelurahan", 1, 13),
-            V.number(whole(input.get("id_bencana")), "Kategori", 1, V.BATAS_ANGKA),
+            V.number(input.get("id_bencana"), "Kategori", 1, V.BATAS_ANGKA),
             count(input.get("jumlah_korban"), "Jumlah korban"),
             count(input.get("jumlah_meninggal"), "Meninggal"),
             count(input.get("jumlah_mengungsi"), "Mengungsi"),
@@ -114,28 +111,7 @@ public final class ManagementSupport {
     }
 
     private static long count(Object input, String label) {
-        Object value = input;
-        if (value == null || "".equals(value) || Boolean.FALSE.equals(value)) {
-            value = "0";
-        }
-        return V.number(whole(value), label);
-    }
-
-    private static Object whole(Object input) {
-        if (input instanceof Number number && !(input instanceof Byte) && !(input instanceof Short)
-                && !(input instanceof Integer) && !(input instanceof Long)) {
-            double value = number.doubleValue();
-            if (Double.isFinite(value) && value == Math.rint(value) && value >= 0 && value <= Long.MAX_VALUE) {
-                return Long.toString(number.longValue());
-            }
-        }
-        return input;
-    }
-
-    private static boolean sameId(Object stored, Long id) {
-        if (stored instanceof Number number) {
-            return number.longValue() == id;
-        }
-        return String.valueOf(stored).equals(String.valueOf(id));
+        boolean empty = input == null || "".equals(input) || Boolean.FALSE.equals(input);
+        return V.number(empty ? "0" : input, label);
     }
 }
