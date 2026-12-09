@@ -1,4 +1,4 @@
-SET NAMES utf8mb4;
+id_adminSET NAMES utf8mb4;
 
 START TRANSACTION;
 
@@ -91798,20 +91798,21 @@ VALUES
     (1, 'Admin Demo Utama', 'admin_demo', 'AppbDemo2026!'),
     (2, 'Admin Demo Rekap', 'admin_rekap_demo', 'AppbDemo2026!');
 
+
 INSERT INTO petugas
-    (id_petugas, id_kelurahan, nama, username, password, kontak,
-     instansi, status)
+    (id_petugas, id_kota, nama, username, password, kontak, instansi, status)
 VALUES
-    (1, '12.71.01.1001', 'Petugas Demo Medan', 'petugas_medan_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Medan', 'Aktif'),
-    (2, '32.73.01.1001', 'Petugas Demo Bandung', 'petugas_bandung_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Bandung', 'Aktif'),
-    (3, '31.71.01.1001', 'Petugas Demo Gambir', 'petugas_gambir_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Jakarta', 'Aktif'),
-    (4, '73.71.01.1001', 'Petugas Demo Makassar', 'petugas_makassar_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Makassar', 'Aktif'),
-    (5, '96.71.01.1001', 'Petugas Demo Sorong', 'petugas_sorong_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Sorong', 'Aktif'),
-    (6, '11.71.01.2001', 'Petugas Demo Banda Aceh', 'petugas_aceh_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Banda Aceh', 'Nonaktif'),
-    (7, '12.71.01.1002', 'Petugas Demo Pusat Pasar', 'petugas_pusat_pasar_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Medan', 'Aktif'),
-    (8, '32.73.01.1002', 'Petugas Demo Gegerkalong', 'petugas_gegerkalong_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Bandung', 'Aktif'),
-    (9, '31.71.01.1002', 'Petugas Demo Cideng', 'petugas_cideng_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Jakarta', 'Aktif'),
-    (10, '73.71.01.1002', 'Petugas Demo Mattoangin', 'petugas_mattoangin_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Makassar', 'Aktif');
+    (1, '12.71', 'Petugas Demo Medan', 'petugas_medan_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Medan', 'Aktif'),
+    (2, '32.73', 'Petugas Demo Bandung', 'petugas_bandung_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Bandung', 'Aktif'),
+    (3, '31.71', 'Petugas Demo Gambir', 'petugas_gambir_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Jakarta', 'Aktif'),
+    (4, '73.71', 'Petugas Demo Makassar', 'petugas_makassar_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Makassar', 'Aktif'),
+    (5, '96.71', 'Petugas Demo Sorong', 'petugas_sorong_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Sorong', 'Aktif'),
+    (6, '11.71', 'Petugas Demo Banda Aceh', 'petugas_aceh_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Banda Aceh', 'Nonaktif'),
+    (7, '12.71', 'Petugas Demo Pusat Pasar', 'petugas_pusat_pasar_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Medan', 'Aktif'),
+    (8, '32.73', 'Petugas Demo Gegerkalong', 'petugas_gegerkalong_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Bandung', 'Aktif'),
+    (9, '31.71', 'Petugas Demo Cideng', 'petugas_cideng_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Jakarta', 'Aktif'),
+    (10, '73.71', 'Petugas Demo Mattoangin', 'petugas_mattoangin_demo', 'AppbDemo2026!', NULL, 'Posko Simulasi Makassar', 'Aktif');
+
 
 INSERT INTO relawan
     (id_relawan, id_kelurahan, nama, username, password, kontak,
@@ -91836,7 +91837,7 @@ VALUES
     (7, 'Keracunan MBG', 'Dugaan gangguan kesehatan bersama terkait program MBG.', 'Aktif'),
     (8, 'Kategori Uji Lama', 'Contoh kategori nonaktif yang tetap dirujuk laporan lama.', 'Nonaktif');
 
-INSERT INTO laporan_bencana
+INSERT INTO laporan_bencanalaporan_bencanalaporan_bencana
     (id_laporan, id_kelurahan, id_bencana, id_petugas, judul_laporan, deskripsi,
      alamat, status, waktu_laporan, waktu_verifikasi, alasan_penolakan, waktu_penutupan,
      ringkasan_penutupan, nama_pelapor, no_hp_pelapor, jumlah_luka, jumlah_hilang, jumlah_meninggal,
