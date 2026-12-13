@@ -6,7 +6,9 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+// gambaran akun APPB yang dapat dipahami oleh mekanisme autentikasi Spring Security.
 public class AccountPrincipal implements UserDetails {
+    // Data identitas dan status akun
     private final long id;
     private final String nama;
     private final String username;
@@ -15,6 +17,7 @@ public class AccountPrincipal implements UserDetails {
     private final String idKelurahan;
     private final String status;
 
+    // Mengisi seluruh informasi akun ketika objek AccountPrincipal dibuat.
     public AccountPrincipal(long id, String nama, String username, String password, String peran,
             String idKelurahan, String status) {
         this.id = id;
@@ -26,6 +29,7 @@ public class AccountPrincipal implements UserDetails {
         this.status = status;
     }
 
+    // Getter untuk mengambil informasi akun dari luar class.
     public long getId() {
         return id;
     }
@@ -46,21 +50,26 @@ public class AccountPrincipal implements UserDetails {
         return status;
     }
 
+    // Memberikan daftar otoritas kepada Spring Security berdasarkan peran akun.
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
+        // Contoh: peran "Petugas" menghasilkan otoritas "ROLE_Petugas".
         return List.of(new SimpleGrantedAuthority("ROLE_" + peran));
     }
 
+    // Method UserDetails: menyediakan password untuk proses autentikasi.
     @Override
     public String getPassword() {
         return password;
     }
 
+    // Method UserDetails: menyediakan username untuk proses autentikasi.
     @Override
     public String getUsername() {
         return username;
     }
 
+    // Tiga pemeriksaan berikut selalu true, sehingga belum ada pengecekan masa berlaku/kunci akun melalui method ini.
     @Override
     public boolean isAccountNonExpired() {
         return true;
@@ -76,6 +85,7 @@ public class AccountPrincipal implements UserDetails {
         return true;
     }
 
+    // Akun hanya dianggap aktif jika kolom status bernilai tepat "Aktif".
     @Override
     public boolean isEnabled() {
         return "Aktif".equals(status);
