@@ -12,32 +12,37 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
+// Menyediakan konfigurasi keamanan untuk Spring Security
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
     @Bean
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings("deprecation") // depreciated = usang
     public PasswordEncoder passwordEncoder() {
         return NoOpPasswordEncoder.getInstance();
     }
 
+    // Menyediakan AuthenticationManager yang akan digunakan untuk memproses login.
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
         return configuration.getAuthenticationManager();
     }
 
+    // Repository untuk menyimpan dan mengambil SecurityContext lewat HTTP Session.
     @Bean
     public HttpSessionSecurityContextRepository securityContextRepository() {
         return new HttpSessionSecurityContextRepository();
     }
 
+    // Menyusun rangkaian filter yang memproses request sebelum mencapai Controller.
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, HttpSessionSecurityContextRepository repository) throws Exception {
-        http.csrf(AbstractHttpConfigurer::disable)
+        http.csrf(AbstractHttpConfigurer::disable) // csrf dinonaktifkan
                 .logout(AbstractHttpConfigurer::disable)
-                .requestCache(AbstractHttpConfigurer::disable)
-                .securityContext(context -> context.securityContextRepository(repository))
+                .requestCache(AbstractHttpConfigurer::disable) // Tidak menyimpan request yang ditolak
+                .securityContext(context -> context.securityContextRepository(repository)) // Simpan SecurityContext melalui HTTP Session.
+                // Semua request diizinkan oleh aturan authorization ini; pembatasan role tidak dilakukan di sini.
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll());
-        return http.build();
+        return http.build(); // Membangun dan mengembalikan SecurityFilterChain.
     }
 }
